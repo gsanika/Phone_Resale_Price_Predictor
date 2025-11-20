@@ -1,10 +1,16 @@
 import streamlit as st
 import pandas as pd
 import pickle
+import requests
+import io
+
 
 df = pd.read_csv("used_phone.csv")
-model = pickle.load(open("trained_model.pkl", "rb"))
+file_id = "1QAgZdOd_ru92xKWhz7Q1hiCOyn1qEy8q"
+pickle_url = f"https://drive.google.com/uc?export=download&id={file_id}"
 
+r = requests.get(pickle_url)
+model = pickle.load(io.BytesIO(r.content))
 st.set_page_config(
     page_title="📱 Phone Resale Price Predictor",
     page_icon="📱"
@@ -37,3 +43,4 @@ input_df = pd.DataFrame([[brand, model, ram, storage,
 if st.button("Predict Price"):
     prediction = model.predict(input_df)[0]
     st.success(f"💰 Estimated Resale Price: ₹{int(prediction)}")
+
