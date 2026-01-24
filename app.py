@@ -1,46 +1,105 @@
 import streamlit as st
 import pandas as pd
-import pickle
-import requests
-import io
+import joblib
+import gdown
+import os
+from sklearn.preprocessing import LabelEncoder
 
-
-df = pd.read_csv("used_phone.csv")
-file_id = "1QAgZdOd_ru92xKWhz7Q1hiCOyn1qEy8q"
-pickle_url = f"https://drive.google.com/uc?export=download&id={file_id}"
-
-r = requests.get(pickle_url)
-model = pickle.load(io.BytesIO(r.content))
+# 🔹 Page config
 st.set_page_config(
     page_title="📱 Phone Resale Price Predictor",
-    page_icon="📱"
+    page_icon="📱",
+    layout="centered"
 )
 
+# 🔹 Load dataset
+@st.cache_data
+def load_data():
+    return pd.read_csv("used_phone.csv")
+
+df = load_data()
+
+# 🔹 Download model if not exists
+MODEL_PATH = "trained.pkl"
+
+if not os.path.exists(MODEL_PATH):
+    with st.spinner("Downloading ML model..."):
+        url = "https://drive.google.com/uc?id=1I_ri4YHx7xPvfoANxl8CxHrzjZmfgArR"
+        gdown.download(url, MODEL_PATH, quiet=False, fuzzy=True)
+
+# 🔹 Load trained model
+@st.cache_resource
+def load_model():
+    return joblib.load(MODEL_PATH)
+
+ml_model = load_model()
+
+# 🔹 App Title
 st.title("📱 Phone Resale Price Predictor")
-st.write("Enter phone details below to estimate resale value.")
+st.write("Enter phone details below to estimate the resale value.")
 
-# Selectboxes
-brand = st.selectbox("Select Brand", df["brand"].unique())
-model = st.selectbox("Select Model", df["model"].unique())
-ram = st.selectbox("Select RAM (GB)", df["ram_gb"].unique())
-storage = st.selectbox("Select Storage (GB)", df["storage_gb"].unique())
-condition = st.number_input("Condition (0=Fair, 1=Good, 2=Like New)", 0, 2, 1)
-battery = st.number_input("Battery Health (%)", 1, 100, 80)
-age = st.number_input("Age (years)", 0, 10, 1)
-original_price = st.number_input("Original Price (₹)", 1000, 200000, 15000)
+# ─────────────────────────────────────
+# 🔹 USER INPUTS
+# ─────────────────────────────────────
 
+brand = st.selectbox("Select Brand", sorted(df["brand"].unique()))
+filtered_models = df[df["brand"] == brand]["model"].unique()
+phone_model = st.selectbox("Select Phone Model", sorted(filtered_models))
 
-# Input for prediction
-input_df = pd.DataFrame([[brand, model, ram, storage, 
-                          condition, battery, age, original_price]],
-                        columns=[
-                            "brand", "model", "ram_gb", "storage_gb",
-                            "condition", "battery_health", "age_years",
-                            "original_price"
-                        ])
+ram = st.selectbox("RAM (GB)", sorted(df["ram_gb"].unique()))
+storage = st.selectbox("Storage (GB)", sorted(df["storage_gb"].unique()))
 
-# Predict
-if st.button("Predict Price"):
-    prediction = model.predict(input_df)[0]
-    st.success(f"💰 Estimated Resale Price: ₹{int(prediction)}")
+condition = st.selectbox("Condition", ["Fair", "Good", "Like New"])
 
+battery = st.slider("Battery Health (%)", 50, 100, 80)
+age = st.slider("Age (years)", 0, 10, 1)
+
+original_price = st.number_input(
+    "Original Price (₹)",
+    min_value=1000,
+    max_value=200000,
+    value=15000,
+    step=500
+)
+
+# 🔹 Create input DataFrame
+input_df = pd.DataFrame([{
+    "brand": brand,
+    "model": phone_model,
+    "ram_gb": ram,
+    "storage_gb": storage,
+    "condition": condition,
+    "battery_health": battery,
+    "age_years": age,
+    "original_price": original_price
+}])
+
+# ─────────────────────────────────────
+# 🔹 PREDICTION SECTION
+# ─────────────────────────────────────
+
+if st.button("🔮 Predict Price"):
+    try:
+        processed_df = input_df.copy()
+
+        # 🔥 Encode categorical features
+        le_brand = LabelEncoder()
+        le_model = LabelEncoder()
+        le_condition = LabelEncoder()
+
+        le_brand.fit(df["brand"])
+        le_model.fit(df["model"])
+        le_condition.fit(["Fair", "Good", "Like New"])
+
+        processed_df["brand"] = le_brand.transform(processed_df["brand"])
+        processed_df["model"] = le_model.transform(processed_df["model"])
+        processed_df["condition"] = le_condition.transform(processed_df["condition"])
+
+        # 🔮 Predict
+        prediction = ml_model.predict(processed_df)[0]
+        prediction = max(0, int(prediction))
+
+        st.success(f"💰 Estimated Resale Price: ₹{prediction:,}")
+
+    except Exception as e:
+        st.error(f"Prediction failed: {e}")
