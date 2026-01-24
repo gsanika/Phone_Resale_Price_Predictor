@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
 import joblib
-import gdown
 import os
 from sklearn.preprocessing import LabelEncoder
 
@@ -19,15 +18,13 @@ def load_data():
 
 df = load_data()
 
-# 🔹 Download model if not exists
+# 🔹 Load trained model (DIRECT FILE LOAD)
 MODEL_PATH = "trained.pkl"
 
 if not os.path.exists(MODEL_PATH):
-    with st.spinner("Downloading ML model..."):
-        url = "https://drive.google.com/uc?id=1I_ri4YHx7xPvfoANxl8CxHrzjZmfgArR"
-        gdown.download(url, MODEL_PATH, quiet=False, fuzzy=True)
+    st.error("❌ Model file not found! Please upload trained.pkl to the repository.")
+    st.stop()
 
-# 🔹 Load trained model
 @st.cache_resource
 def load_model():
     return joblib.load(MODEL_PATH)
@@ -38,9 +35,9 @@ ml_model = load_model()
 st.title("📱 Phone Resale Price Predictor")
 st.write("Enter phone details below to estimate the resale value.")
 
-# ─────────────────────────────────────
+# ───────────────────────────────
 # 🔹 USER INPUTS
-# ─────────────────────────────────────
+# ───────────────────────────────
 
 brand = st.selectbox("Select Brand", sorted(df["brand"].unique()))
 filtered_models = df[df["brand"] == brand]["model"].unique()
@@ -74,15 +71,15 @@ input_df = pd.DataFrame([{
     "original_price": original_price
 }])
 
-# ─────────────────────────────────────
-# 🔹 PREDICTION SECTION
-# ─────────────────────────────────────
+# ───────────────────────────────
+# 🔮 PREDICTION
+# ───────────────────────────────
 
 if st.button("🔮 Predict Price"):
     try:
         processed_df = input_df.copy()
 
-        # 🔥 Encode categorical features
+        # Encode categorical features
         le_brand = LabelEncoder()
         le_model = LabelEncoder()
         le_condition = LabelEncoder()
@@ -95,7 +92,7 @@ if st.button("🔮 Predict Price"):
         processed_df["model"] = le_model.transform(processed_df["model"])
         processed_df["condition"] = le_condition.transform(processed_df["condition"])
 
-        # 🔮 Predict
+        # Prediction
         prediction = ml_model.predict(processed_df)[0]
         prediction = max(0, int(prediction))
 
