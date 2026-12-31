@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
-import joblib
-import os
+from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import LabelEncoder
 
 # 🔹 Page config
@@ -18,18 +17,17 @@ def load_data():
 
 df = load_data()
 
-# 🔹 Load trained model (DIRECT FILE LOAD)
-MODEL_PATH = "trained.pkl"
-
-if not os.path.exists(MODEL_PATH):
-    st.error("❌ Model file not found! Please upload trained.pkl to the repository.")
-    st.stop()
-
+# 🔹 Train the model from the dataset (same steps as the notebook)
 @st.cache_resource
-def load_model():
-    return joblib.load(MODEL_PATH)
+def train_model():
+    data = load_data().drop_duplicates().copy()
+    for col in ["brand", "model", "condition"]:
+        data[col] = LabelEncoder().fit_transform(data[col])
+    model = RandomForestRegressor(n_estimators=100, random_state=42)
+    model.fit(data.drop(columns="resale_price"), data["resale_price"])
+    return model
 
-ml_model = load_model()
+ml_model = train_model()
 
 # 🔹 App Title
 st.title("📱 Phone Resale Price Predictor")
